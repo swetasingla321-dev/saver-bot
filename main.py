@@ -9,7 +9,7 @@ CHANNEL_ID = int(os.environ.get("CHANNEL_ID"))
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     link = update.message.text
-    if "earnkaro" not in link.lower() and "ekaro" not in link.lower():
+    if "http" not in text:
         await update.message.reply_text("❌ Bhai ye Profit Link nahi hai! Pehle EarnKaro se convert karke bhej.")
         return
     context.user_data['link'] = link
