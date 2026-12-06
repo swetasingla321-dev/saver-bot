@@ -1,6 +1,8 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TOKEN = os.environ.get("TOKEN")
 CHANNEL_ID = int(os.environ.get("CHANNEL_ID"))
@@ -29,4 +31,10 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 app = Application.builder().token(TOKEN).build()
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, start))
 app.add_handler(CallbackQueryHandler(button))
+def run_server():
+    port = int(os.environ.get("PORT", 10000))
+    server = HTTPServer(('0.0.0.0', port), BaseHTTPRequestHandler)
+    server.serve_forever()
+
+threading.Thread(target=run_server, daemon=True).start()
 app.run_polling()
