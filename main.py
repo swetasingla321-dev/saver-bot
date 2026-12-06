@@ -1,8 +1,8 @@
 import os
 import re
-import requests
 import threading
-from bs4 import BeautifulSoup
+import urllib.request
+import urllib.error
 import telebot
 from flask import Flask
 
@@ -18,18 +18,21 @@ def home():
 
 def get_product_info(url):
     try:
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        r = requests.get(url, headers=headers, timeout=20, allow_redirects=True)
-        soup = BeautifulSoup(r.text, 'html.parser')
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as res:
+            html = res.read().decode('utf-8', errors='ignore')
         def get_og(prop):
-            tag = soup.find("meta", property=prop)
-            if not tag:
-                tag = soup.find("meta", attrs={"name": prop})
-            return tag.get("content") if tag else None
-        title = get_og("og:title") or (soup.title.string if soup.title else "Amazing Deal Alert")
+            m = re.search(r'property=["\']' + prop + r'["\']\s+content=["\'](.*?)["\']', html)
+            if not m:
+                m = re.search(r'content=["\'](.*?)["\']\s+property=["\']' + prop + r'["\']', html)
+            return m.group(1) if m else None
+        title = get_og("og:title")
+        if not title:
+            m2 = re.search(r'<title>(.*?)</title>', html, re.IGNORECASE | re.DOTALL)
+            title = m2.group(1).strip() if m2 else "Amazing Deal Alert"
         image = get_og("og:image")
         desc = get_og("og:description") or ""
-        price_match = re.search(r'₹\s?[\d,]+', r.text)
+        price_match = re.search(r'₹\s?[\d,]+', html)
         price = price_match.group(0) if price_match else ""
         return title.strip()[:110], image, desc, price
     except Exception:
