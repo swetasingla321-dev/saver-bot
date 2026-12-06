@@ -1,4 +1,4 @@
 telethon
 requests
 beautifulsoup4
-Flask
+lxml
