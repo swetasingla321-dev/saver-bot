@@ -1,40 +1,84 @@
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 import os
+import re
+import requests
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from bs4 import BeautifulSoup
+import telebot
+from flask import Flask
 
-TOKEN = os.environ.get("TOKEN")
-CHANNEL_ID = int(os.environ.get("CHANNEL_ID"))
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+CHANNEL_ID = os.environ.get("CHANNEL_ID")
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    link = update.message.text
-    if "http" not in text:
-        await update.message.reply_text("❌ Bhai ye Profit Link nahi hai! Pehle EarnKaro se convert karke bhej.")
-        return
-    context.user_data['link'] = link
-    keyboard = [[InlineKeyboardButton("✅ YES, Post Kar De", callback_data="post"),
-                 InlineKeyboardButton("❌ NO", callback_data="cancel")]]
-    await update.message.reply_text(f"✅ Profit Link mil gaya!\n\n{link}\n\nChannel pe post kar du?", reply_markup=InlineKeyboardMarkup(keyboard))
+bot = telebot.TeleBot(BOT_TOKEN)
+app = Flask(__name__)
 
-async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    if query.data == "post":
-        link = context.user_data.get('link')
-        msg = f"🔥 LOOT DEAL 🔥\n\nAbhi saste me mil raha hai 👇\n\n{link}\n\n#ad"
-        await context.bot.send_message(chat_id=CHANNEL_ID, text=msg)
-        await query.edit_message_text("✅ Ho gaya! Channel pe post kar diya.")
-    else:
-        await query.edit_message_text("❌ Cancel kar diya.")
+@app.route('/')
+def home():
+    return "Bot is Live!"
 
-app = Application.builder().token(TOKEN).build()
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, start))
-app.add_handler(CallbackQueryHandler(button))
-def run_server():
+def get_product_info(url):
+    try:
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        r = requests.get(url, headers=headers, timeout=20, allow_redirects=True)
+        soup = BeautifulSoup(r.text, 'html.parser')
+        def get_og(prop):
+            tag = soup.find("meta", property=prop)
+            if not tag:
+                tag = soup.find("meta", attrs={"name": prop})
+            return tag.get("content") if tag else None
+        title = get_og("og:title") or (soup.title.string if soup.title else "Amazing Deal Alert")
+        image = get_og("og:image")
+        desc = get_og("og:description") or ""
+        price_match = re.search(r'₹\s?[\d,]+', r.text)
+        price = price_match.group(0) if price_match else ""
+        return title.strip()[:110], image, desc, price
+    except Exception:
+        return "Amazing Deal You Can't Miss", None, "", ""
+
+def make_post(title, price, link, desc):
+    caption = f"🔥 {title}\n\n"
+    if price:
+        caption += f"💰 Price: {price} - LOOT PRICE!\n\n"
+    if desc:
+        caption += f"{desc.strip()[:130]}...\n\n"
+    caption += "⭐ Limited Stock - Hurry Up!\n"
+    caption += "✅ Best Quality | Trusted Store | Fast Delivery\n\n"
+    caption += f"🛒 GRAB NOW 👇\n{link}\n\n"
+    caption += "#Deal #Loot #Offer #Shopping #Trending"
+    return caption
+
+@bot.message_handler(commands=['start'])
+def start(message):
+    bot.reply_to(message, "Hi! Mujhe koi bhi link bhejo, main uski photo ke saath catchy post bana ke channel me daal dunga 🔥")
+
+@bot.message_handler(func=lambda m: m.text and 'http' in m.text)
+def handle_link(message):
+    url = re.search(r'https?://\S+', message.text).group(0)
+    bot.reply_to(message, "⏳ Wait... Making your killer post...")
+    title, image, desc, price = get_product_info(url)
+    caption = make_post(title, price, url, desc)
+    try:
+        if image:
+            bot.send_photo(CHANNEL_ID, image, caption=caption)
+        else:
+            bot.send_message(CHANNEL_ID, caption, disable_web_page_preview=False)
+        bot.reply_to(message, "✅ Done! Channel me post kar diya 🔥")
+    except Exception as e:
+        bot.reply_to(message, f"Photo me issue aaya, text bhej raha hu. Error: {e}")
+        try:
+            bot.send_message(CHANNEL_ID, caption)
+        except:
+            pass
+
+def run_bot():
+    while True:
+        try:
+            bot.infinity_polling(timeout=60, long_polling_timeout=60)
+        except Exception:
+            continue
+
+threading.Thread(target=run_bot, daemon=True).start()
+
+if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
-    server = HTTPServer(('0.0.0.0', port), BaseHTTPRequestHandler)
-    server.serve_forever()
-
-threading.Thread(target=run_server, daemon=True).start()
-app.run_polling()
+    app.run(host="0.0.0.0", port=port)
